@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Time Capsule Letter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#1d2330; --muted:#6b7385; --line:#dde1ea; --accent:#2f5bea; --bg:#f6f7fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding:.9rem 1rem; background:#fff; border-bottom:1px solid var(--line); }
+  header strong { font-size:1.1rem; }
+  main { max-width:560px; margin:1.5rem auto; padding:0 1rem; }
+  label { display:block; font-weight:600; font-size:.9rem; margin:1rem 0 .3rem; }
+  input, textarea { width:100%; padding:.65rem .75rem; font:inherit; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  textarea { min-height:110px; resize:vertical; }
+  .hint { font-size:.8rem; color:var(--muted); margin-top:.3rem; }
+  .row { display:flex; justify-content:space-between; font-size:.8rem; color:var(--muted); margin-top:.3rem; }
+  button.primary { width:100%; margin-top:1.4rem; padding:.85rem; font:inherit; font-weight:600; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .hp { position:absolute; left:-9999px; }
+  #status { margin-top:.9rem; font-size:.9rem; }
+  .err { color:#a31d1d; } .ok { color:#1d6a3a; }
+  h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:2rem 0 .6rem; }
+
+  /* Card preview: same layout as the email card */
+  .card { background:#fff; border-radius:18px; box-shadow:0 6px 24px rgba(20,30,60,.08); padding:1.2rem; }
+  .badge { display:inline-block; background:#e4ecff; color:var(--accent); font-weight:700; font-size:.75rem; padding:.3rem .7rem; border-radius:999px; letter-spacing:.03em; }
+  .msg { font-family:'Caveat', 'Segoe Script', 'Bradley Hand', cursive; font-size:1.8rem; line-height:1.3; margin:.8rem 0 .4rem; white-space:pre-wrap; word-wrap:break-word; }
+  .from { font-size:.85rem; color:var(--muted); margin-bottom:.4rem; }
+  .song { display:flex; gap:.8rem; align-items:center; border-top:1px solid var(--line); padding-top:.9rem; margin-top:.9rem; }
+  .song img, .song .ph { width:56px; height:56px; border-radius:8px; object-fit:cover; background:#e5e8f0; flex:none; }
+  .song .t { font-weight:600; word-break:break-all; } .song .a { font-size:.85rem; color:var(--muted); }
+  .empty { color:var(--muted); font-style:italic; }
+</style>
+</head>
+<body>
+<header><strong>Time Capsule</strong></header>
+
+<main>
+  <p style="margin:0;color:var(--muted);">Write a letter, pick a date, and we'll email it to you then. Confirm your address first, or nothing gets scheduled.</p>
+
+  <h2>Preview</h2>
+  <div class="card" id="preview">
+    <span class="badge" id="p-to">TO: FUTURE YOU</span>
+    <div class="msg" id="p-msg"><span class="empty">Your letter will appear here…</span></div>
+    <div class="from" id="p-from" hidden></div>
+    <div class="song" id="p-song" hidden>
+      <div id="p-thumb-wrap" style="flex:none"><div class="ph"></div></div>
+      <div><div class="t" id="p-title"></div><div class="a" id="p-artist"></div></div>
+    </div>
+  </div>
+
+  <h2>Letter</h2>
+  <form id="f" novalidate>
+    <label for="to">To</label>
+    <input id="to" maxlength="40" placeholder="Future you (or a name)">
+
+    <label for="from">From <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
+    <input id="from" maxlength="40" placeholder="Your name">
+
+    <label for="body">Your letter</label>
+    <textarea id="body" maxlength="2000" placeholder="Dear future me…" required></textarea>
+    <div class="row"><span></span><span><span id="count">0</span>/2000</span></div>
+
+    <label for="song">Song link (optional)</label>
+    <input id="song" type="url" placeholder="Paste a Spotify, YouTube, or SoundCloud link">
+    <div class="hint" id="song-hint">Spotify, YouTube, SoundCloud, Apple Music, or Bandcamp. We link to it; we don't host audio.</div>
+
+    <label for="send_on">Deliver on</label>
+    <input id="send_on" type="date" required>
+
+    <label for="email">Your email</label>
+    <input id="email" type="email" maxlength="254" autocomplete="email" required>
+    <div class="hint">We'll send a confirmation link. Nothing is scheduled until you click it.</div>
+
+    <input class="hp" id="website" name="website" tabindex="-1" autocomplete="off">
+
+    <button id="go" class="primary" type="submit">Schedule letter</button>
+    <div id="status" role="status"></div>
+  </form>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+$('send_on').min = tomorrow;
+
+// Live preview using textContent only, so typed text is never run as HTML.
+function updatePreview() {
+  const to = $('to').value.trim() || 'Future you';
+  $('p-to').textContent = `TO: ${to}`.toUpperCase();
+
+  const body = $('body').value;
+  $('p-msg').replaceChildren();
+  if (body) $('p-msg').textContent = `\u201C${body}\u201D`;
+  else $('p-msg').innerHTML = '<span class="empty">Your letter will appear here…</span>';
+
+  const from = $('from').value.trim();
+  $('p-from').hidden = !from;
+  $('p-from').textContent = from ? `From ${from}` : '';
+}
+['to', 'from', 'body'].forEach((id) => $(id).addEventListener('input', updatePreview));
+$('body').addEventListener('input', (e) => { $('count').textContent = e.target.value.length; });
+
+// Song preview: fetch real title and artwork from the server as the user types.
+let songTimer = null;
+$('song').addEventListener('input', () => {
+  clearTimeout(songTimer);
+  songTimer = setTimeout(loadSong, 500);
+});
+
+async function loadSong() {
+  const url = $('song').value.trim();
+  $('p-song').hidden = !url;
+  if (!url) { $('song-hint').className = 'hint'; return; }
+  try {
+    const res = await fetch(`/api/song-info?url=${encodeURIComponent(url)}`);
+    const data = res.ok ? await res.json() : {};
+    if (!res.ok) throw new Error();
+    $('p-title').textContent = data.song_title || url;
+    $('p-artist').textContent = data.song_artist || '';
+    const wrap = $('p-thumb-wrap');
+    wrap.replaceChildren();
+    if (data.song_thumb) {
+      const img = new Image();
+      img.src = data.song_thumb;
+      img.referrerPolicy = 'no-referrer';
+      img.alt = '';
+      wrap.append(img);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'ph';
+      wrap.append(ph);
+    }
+    $('song-hint').className = 'hint';
+  } catch {
+    $('p-title').textContent = url;
+    $('p-artist').textContent = '';
+    $('song-hint').className = 'hint err';
+    $('song-hint').textContent = 'That link is not supported. Use Spotify, YouTube, SoundCloud, Apple Music, or Bandcamp.';
+  }
+}
+
+$('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('status').textContent = '';
+  $('go').disabled = true;
+  try {
+    const res = await fetch('/api/letters', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: $('email').value.trim(),
+        to_name: $('to').value.trim() || 'Future you',
+        from_name: $('from').value.trim() || null,
+        body: $('body').value,
+        send_on: $('send_on').value,
+        song_url: $('song').value.trim() || null,
+        website: $('website').value
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+    $('status').className = 'ok';
+    $('status').textContent = data.message;
+    $('f').reset();
+    $('count').textContent = '0';
+    updatePreview();
+    $('p-song').hidden = true;
+  } catch (err) {
+    $('status').className = 'err';
+    $('status').textContent = err.message;
+  } finally {
+    $('go').disabled = false;
+  }
+});
+
+updatePreview();
+</script>
+</body>
+</html>
