@@ -12,5 +12,5 @@
     "node-cron": "^3.0.3",
     "nodemailer": "^6.9.14"
   },
-  "engines": { "node": ">=18.17" }
+  "engines": { "node": "22.x" }
 }
